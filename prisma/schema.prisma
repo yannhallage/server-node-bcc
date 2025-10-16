@@ -1,0 +1,227 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Admin {
+  id                    String         @id @default(uuid())
+  nom                   String
+  email                 String         @unique
+  motDePasse            String
+  telephone             String?
+  role                  RoleAdmin      @default(MANAGER)
+  photoProfil           String?
+  statut                StatutAdmin    @default(ACTIF)
+  dateCreation          DateTime       @default(now())
+  dateDerniereConnexion DateTime?
+  articles              Article[]
+  categories            Categorie[]
+  commandes             Commande[]
+  refreshTokens         RefreshToken[]
+  factures              Facture[]
+  mouvementsStock       Stock[]
+
+  @@map("admin")
+}
+
+model RefreshToken {
+  id        Int      @id @default(autoincrement())
+  tokenHash String
+  adminId   String
+  admin     Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  device    String?
+  ipAddress String?
+  isRevoked Boolean  @default(false)
+
+  @@map("refresh_token")
+}
+
+model ClientTemporaire {
+  id                 Int         @id @default(autoincrement())
+  nomComplet         String
+  telephone          String
+  email              String?
+  adresseLivraison   String?
+  ville              String?
+  modeContact        ModeContact @default(WHATSAPP)
+  remarqueClient     String?
+  dateEnregistrement DateTime    @default(now())
+  commandes          Commande[]
+
+  @@map("client_temporaire")
+}
+
+model Categorie {
+  id                Int        @id @default(autoincrement())
+  nom               String
+  description       String?
+  imageCategorie    String?
+  slug              String?    @unique
+  categorieParentId Int?
+  ordreAffichage    Int?
+  dateCreation      DateTime   @default(now())
+  dateModification  DateTime?
+  statutAffichage   Boolean    @default(true)
+  adminCreateurId   String?
+  articles          Article[]
+  adminCreateur     Admin?     @relation(fields: [adminCreateurId], references: [id])
+  parent            Categorie? @relation("SousCategorie", fields: [categorieParentId], references: [id])
+  sousCategories    Categorie[] @relation("SousCategorie")
+
+  @@map("categorie")
+}
+
+model Article {
+  id                   Int             @id @default(autoincrement())
+  titre                String
+  descriptionCourte    String?
+  descriptionDetaillee String?
+  prixUnitaire         Decimal         @db.Decimal(10, 2)
+  devise               String          @default("XOF")
+  imagePrincipale      String?
+  ficheTechnique       String?
+  etatArticle          EtatArticle     @default(DISPONIBLE)
+  quantiteMinimale     Int             @default(1)
+  dateCreation         DateTime        @default(now())
+  dateModification     DateTime?
+  statutAffichage      Boolean         @default(true)
+  categorieId          Int?
+  adminCreateurId      String?
+  adminCreateur        Admin?          @relation(fields: [adminCreateurId], references: [id])
+  categorie            Categorie?      @relation(fields: [categorieId], references: [id])
+  lignesCommande       LigneCommande[]
+  stocks               Stock[]
+
+  @@map("article")
+}
+
+model Stock {
+  id                 Int           @id @default(autoincrement())
+  quantiteDisponible Int           @default(0)
+  quantiteMinimale   Int           @default(1)
+  typeMouvement      TypeMouvement
+  quantiteMouvement  Int
+  dateMouvement      DateTime      @default(now())
+  motifMouvement     String?
+  articleId          Int
+  adminId            String?
+  admin              Admin?        @relation(fields: [adminId], references: [id])
+  article            Article       @relation(fields: [articleId], references: [id])
+
+  @@map("stock")
+}
+
+model Commande {
+  id               Int              @id @default(autoincrement())
+  codeCommande     String           @unique
+  dateCommande     DateTime         @default(now())
+  statutCommande   StatutCommande   @default(EN_ATTENTE)
+  modePaiement     ModePaiement     @default(NON_DEFINI)
+  montantTotal     Decimal          @db.Decimal(10, 2)
+  fraisLivraison   Decimal?         @db.Decimal(10, 2)
+  dateValidation   DateTime?
+  commentaireAdmin String?
+  lienWhatsapp     String?
+  clientId         Int
+  adminId          String?
+  admin            Admin?           @relation(fields: [adminId], references: [id])
+  client           ClientTemporaire @relation(fields: [clientId], references: [id])
+  facture          Facture?
+  lignesCommande   LigneCommande[]
+
+  @@map("commande")
+}
+
+model Facture {
+  id                 Int           @id @default(autoincrement())
+  codeFacture        String        @unique
+  dateFacture        DateTime      @default(now())
+  montantHT          Decimal       @db.Decimal(10, 2)
+  montantTTC         Decimal       @db.Decimal(10, 2)
+  tauxTVA            Decimal       @db.Decimal(5, 2)
+  modePaiement       ModePaiement
+  statutFacture      StatutFacture @default(EN_ATTENTE)
+  commentaireFacture String?
+  commandeId         Int           @unique
+  adminId            String?
+  admin              Admin?        @relation(fields: [adminId], references: [id])
+  commande           Commande      @relation(fields: [commandeId], references: [id])
+
+  @@map("facture")
+}
+
+model LigneCommande {
+  id           Int      @id @default(autoincrement())
+  quantite     Int
+  prixUnitaire Decimal  @db.Decimal(10, 2)
+  commandeId   Int
+  articleId    Int
+  article      Article  @relation(fields: [articleId], references: [id])
+  commande     Commande @relation(fields: [commandeId], references: [id])
+
+  @@map("ligne_commande")
+}
+
+enum RoleAdmin {
+  SUPER_ADMIN
+  MANAGER
+  EDITOR
+}
+
+enum StatutAdmin {
+  ACTIF
+  INACTIF
+  SUSPENDU
+}
+
+enum ModeContact {
+  WHATSAPP
+  APPEL
+  SMS
+  EMAIL
+}
+
+enum EtatArticle {
+  DISPONIBLE
+  EN_RUPTURE
+  DESACTIVE
+}
+
+enum TypeMouvement {
+  ENTREE
+  SORTIE
+  AJUSTEMENT
+}
+
+enum StatutCommande {
+  EN_ATTENTE
+  VALIDEE
+  ANNULEE
+  LIVREE
+}
+
+enum ModePaiement {
+  ESPECES
+  MOBILE_MONEY
+  VIREMENT
+  NON_DEFINI
+}
+
+enum StatutFacture {
+  EN_ATTENTE
+  PAYEE
+  ANNULEE 
+}
